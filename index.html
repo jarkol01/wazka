@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Ważka — dziennik wagi</title>
+<meta name="description" content="Ważka: najprostszy dziennik wagi. Jedna liczba dziennie, trend sam się narysuje.">
+<meta name="theme-color" content="#F5F0E6">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Ważka">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="manifest" href="site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+/* ============================== zmienne / baza ============================== */
+:root{
+  --paper:#F5F0E6;        /* kremowy papier */
+  --paper-deep:#ECE4D3;   /* karty */
+  --paper-edge:#E3D9C4;
+  --ink:#213027;          /* atramentowa zieleń-czerń */
+  --ink-soft:#67756B;
+  --ink-faint:#717D73;
+  --moss:#3F6B4F;         /* mech — akcent główny, spadki */
+  --moss-deep:#2F523C;
+  --apricot:#CE6A45;      /* morela — wzrosty, ostrzeżenia (wypełnienia/linie) */
+  --apricot-text:#A8502F; /* morela do tekstu (kontrast na kremie) */
+  --line:rgba(33,48,39,.13);
+  --shadow:0 10px 30px -12px rgba(33,48,39,.22);
+  --r:18px;
+  --disp:"Fraunces",Georgia,serif;
+  --body:"Instrument Sans",-apple-system,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{height:100%}
+body{
+  margin:0;min-height:100%;
+  font-family:var(--body);color:var(--ink);background:var(--paper);
+  font-size:16px;line-height:1.45;
+  padding-top:env(safe-area-inset-top);
+  -webkit-font-smoothing:antialiased;
+  overscroll-behavior-y:none;
+}
+/* ziarno papieru */
+body::after{
+  content:"";position:fixed;inset:0;z-index:90;pointer-events:none;opacity:.05;
+  background-image:url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2"/></filter><rect width="160" height="160" filter="url(%23n)" opacity="1"/></svg>');
+}
+button{font-family:var(--body);color:var(--ink);background:none;border:none;cursor:pointer;touch-action:manipulation}
+input{font-family:var(--body);color:var(--ink)}
+.hidden{display:none!important}
+
+main{max-width:480px;margin:0 auto;padding:0 22px calc(120px + env(safe-area-inset-bottom))}
+
+/* ============================== nagłówek ============================== */
+.top{
+  max-width:480px;margin:0 auto;padding:18px 22px 4px;
+  display:flex;align-items:center;justify-content:space-between;
+}
+.brand{display:flex;align-items:center;gap:9px;font-family:var(--disp);font-weight:600;letter-spacing:.16em;font-size:15px}
+.brand svg{display:block}
+.chip{
+  font-size:12.5px;font-weight:600;color:var(--moss-deep);
+  background:rgba(63,107,79,.12);border:1px solid rgba(63,107,79,.25);
+  padding:5px 11px;border-radius:999px;
+}
+.chip.muted{color:var(--ink-soft);background:transparent;border-color:var(--line)}
+
+/* ============================== widok: Dziś ============================== */
+.datenav{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  margin-top:22px;animation:rise .5s .03s both;
+}
+.datenav .d-mid{text-align:center;flex:1}
+.d-label{font-family:var(--disp);font-size:21px;font-weight:500}
+.d-sub{font-size:13px;color:var(--ink-soft);margin-top:1px;letter-spacing:.04em}
+.d-arrow{
+  width:44px;height:44px;border-radius:50%;font-size:24px;line-height:1;color:var(--ink-soft);
+  border:1px solid var(--line);display:flex;align-items:center;justify-content:center;
+  transition:transform .12s, background .15s;
+}
+.d-arrow:active{transform:scale(.92);background:var(--paper-deep)}
+.d-arrow:disabled{opacity:.25;pointer-events:none}
+
+.weigh{margin-top:14px;text-align:center;animation:rise .5s .1s both}
+.bignum-wrap{position:relative;display:inline-block}
+#w-input{
+  width:min(80vw,330px);border:none;background:transparent;text-align:center;
+  font-family:var(--disp);font-weight:500;font-size:clamp(76px,24vw,104px);
+  font-variation-settings:"opsz" 144;letter-spacing:-.02em;
+  caret-color:var(--moss);padding:0;outline:none;
+}
+#w-input::placeholder{color:#C9BD9F}
+.bignum-wrap .unit{
+  font-family:var(--disp);font-style:italic;font-size:19px;color:var(--ink-soft);
+  margin-top:-10px;letter-spacing:.06em;
+}
+.bignum-wrap.shake{animation:shake .4s}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-7px)}55%{transform:translateX(6px)}80%{transform:translateX(-3px)}}
+
+.steppers{display:flex;align-items:center;justify-content:center;gap:22px;margin-top:18px;animation:rise .5s .17s both}
+.step{
+  width:64px;height:64px;border-radius:50%;font-size:30px;font-weight:500;
+  background:var(--paper-deep);border:1px solid var(--paper-edge);color:var(--ink);
+  box-shadow:0 2px 0 rgba(33,48,39,.07);
+  transition:transform .1s, background .15s;
+  display:flex;align-items:center;justify-content:center;
+}
+.step:active{transform:scale(.9);background:var(--paper-edge)}
+.step-hint{font-size:12px;color:var(--ink-faint);letter-spacing:.08em;min-width:46px}
+
+.cta{
+  display:block;width:100%;margin-top:26px;padding:17px;border-radius:999px;
+  background:var(--moss);color:#F7F3E9;font-size:17px;font-weight:600;letter-spacing:.02em;
+  box-shadow:var(--shadow);transition:transform .12s, background .25s;
+  animation:rise .5s .24s both;
+}
+.cta:active{transform:scale(.975)}
+.cta.saved{background:var(--moss-deep)}
+
+.aftercard{
+  margin-top:16px;padding:15px 18px;border-radius:var(--r);
+  background:var(--paper-deep);border:1px solid var(--paper-edge);
+  animation:rise .4s both;
+}
+.aftercard .ac-head{font-weight:600;font-size:14.5px;display:flex;align-items:center;gap:7px}
+.aftercard .ac-head .ok{color:var(--moss)}
+.ac-rows{margin-top:7px;display:flex;flex-direction:column;gap:3px;font-size:14px;color:var(--ink-soft)}
+.ac-rows b{font-weight:600}
+.down{color:var(--moss-deep)}
+.up{color:var(--apricot-text)}
+
+.spark-wrap{margin-top:34px;animation:rise .5s .3s both}
+.spark-title{font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-faint);margin-bottom:8px}
+#spark{width:100%;height:46px;display:block}
+
+/* ============================== widok: Trendy ============================== */
+.hero{margin-top:24px;animation:rise .45s .03s both}
+.hero .h-label{font-size:11.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft)}
+.hero .h-num{font-family:var(--disp);font-weight:500;font-size:64px;letter-spacing:-.02em;line-height:1.05}
+.hero .h-num small{font-size:22px;font-style:italic;font-weight:400;color:var(--ink-soft);letter-spacing:0}
+.hero-row{display:flex;gap:10px;margin-top:14px}
+.stat{
+  flex:1;padding:11px 13px;border-radius:14px;background:var(--paper-deep);
+  border:1px solid var(--paper-edge);
+}
+.stat label{display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint)}
+.stat .v{font-weight:600;font-size:15.5px;margin-top:2px;white-space:nowrap}
+
+.card{
+  margin-top:18px;padding:18px;border-radius:var(--r);
+  background:#FBF8F1;border:1px solid var(--paper-edge);box-shadow:0 6px 22px -16px rgba(33,48,39,.25);
+  animation:rise .45s .08s both;
+}
+.card h3{margin:0 0 10px;font-family:var(--disp);font-weight:600;font-size:17px}
+.card .sub{font-size:13px;color:var(--ink-soft);margin:6px 0 10px}
+
+.ranges{display:flex;gap:6px;margin-bottom:12px}
+.ranges button{
+  flex:1;padding:10px 0;border-radius:999px;font-size:13px;font-weight:600;color:var(--ink-soft);
+  border:1px solid transparent;
+}
+.ranges button.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+#chart{width:100%;height:auto;display:block}
+.legend{font-size:11.5px;color:var(--ink-faint);margin-top:8px;text-align:center}
+.empty{
+  padding:34px 10px;text-align:center;color:var(--ink-soft);font-size:14.5px;
+}
+.empty .e-mark{font-family:var(--disp);font-style:italic;font-size:19px;color:var(--ink);margin-bottom:6px}
+
+.weekrow{
+  display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+  padding:9px 2px;border-bottom:1px dashed var(--line);font-size:14.5px;
+}
+.weekrow:last-child{border-bottom:none}
+.weekrow .wk{color:var(--ink-soft)}
+.weekrow .wv{font-weight:600;font-variant-numeric:tabular-nums}
+.delta{font-size:12.5px;font-weight:600;padding:2px 8px;border-radius:999px;font-variant-numeric:tabular-nums}
+.delta.down{background:rgba(63,107,79,.13)}
+.delta.up{background:rgba(206,106,69,.13)}
+.delta.flat{background:var(--paper-deep);color:var(--ink-soft)}
+
+/* ============================== widok: Więcej ============================== */
+label.f-label{display:block;font-size:12.5px;font-weight:600;letter-spacing:.04em;color:var(--ink-soft);margin:12px 0 5px}
+.f-input{
+  width:100%;padding:11px 13px;border-radius:12px;border:1px solid var(--paper-edge);
+  background:#fff;font-size:16px;outline:none;
+}
+.f-input:focus{border-color:var(--moss)}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.btn{
+  padding:10px 15px;border-radius:999px;font-size:14px;font-weight:600;
+  background:var(--paper-deep);border:1px solid var(--paper-edge);
+  transition:transform .1s;
+}
+.btn:active{transform:scale(.96)}
+.btn.primary{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.status{font-size:13px;color:var(--ink-soft);margin-top:9px;min-height:18px}
+.ok-text{color:var(--moss-deep)}
+.bad-text{color:var(--apricot-text)}
+.checkline{display:flex;align-items:center;gap:8px;font-size:14px;margin-top:12px}
+.checkline input{width:17px;height:17px;accent-color:var(--moss)}
+details{margin-top:10px;font-size:13px;color:var(--ink-soft)}
+details summary{cursor:pointer;font-weight:600}
+details p{margin:8px 0 0}
+code{background:var(--paper-deep);padding:1px 5px;border-radius:5px;font-size:12.5px}
+
+.logrow{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:8px 2px;border-bottom:1px dashed var(--line);font-size:14px;
+}
+.logrow:last-child{border-bottom:none}
+.logrow .ld{color:var(--ink-soft)}
+.logrow .lv{font-weight:600;font-variant-numeric:tabular-nums}
+.logdel{
+  color:var(--ink-faint);font-size:17px;border-radius:8px;
+  min-width:44px;min-height:44px;margin:-8px -10px -8px 0;
+  display:flex;align-items:center;justify-content:center;
+}
+.logdel:active{color:var(--apricot-text)}
+.foot{margin-top:26px;text-align:center;font-size:12px;color:var(--ink-faint);line-height:1.7}
+
+/* ============================== pasek zakładek ============================== */
+.tabbar{
+  position:fixed;left:0;right:0;bottom:0;z-index:100;
+  display:flex;justify-content:center;gap:4px;
+  max-width:480px;margin:0 auto;
+  padding:10px 18px calc(12px + env(safe-area-inset-bottom));
+  background:linear-gradient(to top, var(--paper) 72%, rgba(245,240,230,0));
+}
+.tab{
+  flex:1;max-width:130px;display:flex;flex-direction:column;align-items:center;gap:3px;
+  padding:9px 0 7px;border-radius:16px;font-size:11.5px;font-weight:600;color:var(--ink-soft);
+  letter-spacing:.04em;transition:background .2s,color .2s;
+}
+.tab svg{display:block}
+.tab .ic{stroke:var(--ink-soft);transition:stroke .2s}
+.tab.on{background:var(--paper-deep);color:var(--ink)}
+.tab.on .ic{stroke:var(--moss-deep)}
+
+/* ============================== sync badge ============================== */
+.sync-badge{
+  position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translate(-50%,-200%);
+  z-index:120;padding:7px 14px;border-radius:999px;font-size:12.5px;font-weight:600;
+  background:var(--ink);color:var(--paper);box-shadow:var(--shadow);
+  transition:transform .35s cubic-bezier(.2,.9,.3,1.2);display:flex;align-items:center;gap:7px;
+}
+.sync-badge.show{transform:translate(-50%,0)}
+.sync-badge.err{background:var(--apricot)}
+.spin{width:11px;height:11px;border-radius:50%;border:2px solid rgba(245,240,230,.35);border-top-color:var(--paper);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <svg width="26" height="22" viewBox="0 0 26 22" fill="none" aria-hidden="true">
+      <ellipse cx="7.2" cy="8.2" rx="6.4" ry="2.6" transform="rotate(-22 7.2 8.2)" fill="#3F6B4F" opacity=".55"/>
+      <ellipse cx="18.8" cy="8.2" rx="6.4" ry="2.6" transform="rotate(22 18.8 8.2)" fill="#3F6B4F" opacity=".55"/>
+      <ellipse cx="8.4" cy="12.6" rx="5.1" ry="2.1" transform="rotate(-30 8.4 12.6)" fill="#3F6B4F" opacity=".85"/>
+      <ellipse cx="17.6" cy="12.6" rx="5.1" ry="2.1" transform="rotate(30 17.6 12.6)" fill="#3F6B4F" opacity=".85"/>
+      <rect x="12.1" y="6.5" width="1.8" height="14" rx=".9" fill="#213027"/>
+      <circle cx="13" cy="4.6" r="2.1" fill="#213027"/>
+    </svg>
+    WAŻKA
+  </div>
+  <div class="chip muted" id="streak-chip">—</div>
+</header>
+
+<main>
+
+<!-- ============================== DZIŚ ============================== -->
+<section id="view-dzis" class="view">
+  <div class="datenav">
+    <button class="d-arrow" id="d-prev" aria-label="Poprzedni dzień">‹</button>
+    <div class="d-mid">
+      <div class="d-label" id="d-label">—</div>
+      <div class="d-sub" id="d-sub">—</div>
+    </div>
+    <button class="d-arrow" id="d-next" aria-label="Następny dzień">›</button>
+  </div>
+
+  <div class="weigh">
+    <div class="bignum-wrap" id="bignum-wrap">
+      <input id="w-input" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="0,0" aria-label="Waga w kilogramach">
+      <div class="unit">kilogramów</div>
+    </div>
+    <div class="steppers">
+      <button class="step" id="step-minus" aria-label="Odejmij 0,1 kg">−</button>
+      <div class="step-hint">± 0,1</div>
+      <button class="step" id="step-plus" aria-label="Dodaj 0,1 kg">+</button>
+    </div>
+  </div>
+
+  <button class="cta" id="save-btn">Zapisz wagę</button>
+  <div id="after-card" class="aftercard hidden" aria-live="polite"></div>
+
+  <div class="spark-wrap" id="spark-wrap">
+    <div class="spark-title">ostatnie 14 dni</div>
+    <svg id="spark" preserveAspectRatio="none" aria-hidden="true"></svg>
+  </div>
+</section>
+
+<!-- ============================== TRENDY ============================== -->
+<section id="view-trendy" class="view hidden">
+  <div class="hero">
+    <div class="h-label">średnia z 7 dni</div>
+    <div class="h-num" id="t-avg">—</div>
+    <div class="hero-row">
+      <div class="stat"><label>tempo</label><div class="v" id="t-tempo">—</div></div>
+      <div class="stat"><label>od startu</label><div class="v" id="t-total">—</div></div>
+      <div class="stat"><label>do celu</label><div class="v" id="t-goal">—</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="ranges" id="ranges">
+      <button data-r="28" class="on" aria-pressed="true">4 tyg</button>
+      <button data-r="91" aria-pressed="false">3 mies</button>
+      <button data-r="365" aria-pressed="false">rok</button>
+      <button data-r="0" aria-pressed="false">całość</button>
+    </div>
+    <div id="chart-box"></div>
+    <div class="legend" id="chart-legend">kropki — pomiary &nbsp;·&nbsp; linia — średnia 7 dni</div>
+  </div>
+
+  <div class="card">
+    <h3>Tydzień po tygodniu</h3>
+    <div id="weeks"></div>
+  </div>
+</section>
+
+<!-- ============================== WIĘCEJ ============================== -->
+<section id="view-wiecej" class="view hidden">
+
+  <div class="card">
+    <h3>Cel</h3>
+    <p class="sub">Opcjonalnie — zobaczysz go na wykresie jako przerywaną linię
+      (a dopóki jest daleko od bieżących wag — jako znacznik przy krawędzi wykresu).</p>
+    <label class="f-label" for="goal-input">Waga docelowa (kg)</label>
+    <input class="f-input" id="goal-input" inputmode="decimal" placeholder="np. 78">
+    <div class="btnrow">
+      <button class="btn primary" id="goal-save">Zapisz cel</button>
+      <button class="btn" id="goal-clear">Usuń cel</button>
+    </div>
+    <div class="status" id="goal-status" aria-live="polite"></div>
+  </div>
+
+  <div class="card">
+    <h3>Synchronizacja między urządzeniami</h3>
+    <p class="sub">Dane mieszkają w tej przeglądarce. Jeśli chcesz mieć to samo na telefonie
+      i komputerze — wpisy mogą się zapisywać do <b>prywatnego Gista</b> na Twoim GitHubie.
+      Token wklejasz raz na każdym urządzeniu; zostaje tylko lokalnie.</p>
+    <label class="f-label" for="sync-token">Token GitHub <span style="font-weight:400">(uprawnienie <code>gist</code>)</span></label>
+    <input class="f-input" id="sync-token" type="password" autocomplete="off" placeholder="ghp_…">
+    <label class="f-label" for="sync-gist">Gist ID <span style="font-weight:400">(puste przy pierwszym wysłaniu — utworzy się sam)</span></label>
+    <input class="f-input" id="sync-gist" type="text" autocomplete="off" placeholder="(utworzy się automatycznie)">
+    <div class="checkline">
+      <input type="checkbox" id="sync-auto">
+      <label for="sync-auto">Synchronizuj automatycznie (po zapisie i przy otwarciu)</label>
+    </div>
+    <div class="btnrow">
+      <button class="btn primary" id="sync-save">Zapisz ustawienia</button>
+      <button class="btn" id="sync-push">⬆ Wyślij</button>
+      <button class="btn" id="sync-pull">⬇ Wczytaj</button>
+    </div>
+    <div class="status" id="sync-status" aria-live="polite"></div>
+    <details>
+      <summary>Skąd wziąć token?</summary>
+      <p>GitHub → Settings → Developer settings → <b>Personal access tokens → Tokens (classic)</b> →
+      Generate new token → zaznacz tylko zakres <code>gist</code> → skopiuj i wklej powyżej.
+      Potem na drugim urządzeniu wklej ten sam token i ten sam Gist ID.</p>
+    </details>
+  </div>
+
+  <div class="card">
+    <h3>Dane</h3>
+    <div class="btnrow">
+      <button class="btn" id="exp-json">Eksport JSON</button>
+      <button class="btn" id="exp-csv">Eksport CSV</button>
+      <button class="btn" id="imp-json">Import JSON</button>
+      <input type="file" id="imp-file" accept=".json,application/json,text/plain" class="hidden">
+    </div>
+    <div class="status" id="data-status" aria-live="polite"></div>
+    <label class="f-label">Ostatnie wpisy</label>
+    <div id="log"></div>
+  </div>
+
+  <div class="foot">
+    Ważka · dziennik wagi<br>
+    dane lokalnie w przeglądarce · opcjonalny sync przez GitHub Gist ·
+    starsze dni uzupełnisz strzałkami przy dacie
+  </div>
+</section>
+
+</main>
+
+<!-- ============================== zakładki ============================== -->
+<nav class="tabbar">
+  <button class="tab on" data-view="dzis" aria-label="Dziś" aria-pressed="true">
+    <svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round">
+      <circle cx="12" cy="13" r="8.2"/><path d="M12 13 L15.4 9.4"/><path d="M9 4.5 Q12 3 15 4.5"/>
+    </svg>
+    Dziś
+  </button>
+  <button class="tab" data-view="trendy" aria-label="Trendy" aria-pressed="false">
+    <svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3.5 6 L3.5 20.5 L21 20.5"/><path d="M6.5 16.5 L10.5 11.5 L13.5 13.5 L19.5 6"/><circle cx="19.5" cy="6" r="1.3" fill="currentColor" stroke="none"/>
+    </svg>
+    Trendy
+  </button>
+  <button class="tab" data-view="wiecej" aria-label="Więcej" aria-pressed="false">
+    <svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round">
+      <circle cx="5" cy="12" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/><circle cx="19" cy="12" r="1.1" fill="currentColor"/>
+    </svg>
+    Więcej
+  </button>
+</nav>
+
+<div class="sync-badge" id="sync-badge"></div>
+
+<script>
+"use strict";
+/* ================================================================
+   Ważka — dziennik wagi. Jeden plik, zero zależności.
+   Stan: localStorage. Opcjonalny sync: prywatny GitHub Gist.
+   ================================================================ */
+
+/* ---------- stan ---------- */
+const LS_KEY = "wazka_state";
+let state = loadState();
+function loadState(){
+  /* localStorage też przechodzi przez bramę cleanEntries — stan mógł zapisać
+     starszy kod albo inna karta; bez tego zepsute klucze/wartości trafiają
+     do innerHTML i do arytmetyki wykresu */
+  try{
+    const s = JSON.parse(localStorage.getItem(LS_KEY) || "{}");
+    return { entries: cleanEntries(s && s.entries), goal: parseW(s ? s.goal : null) };
+  }catch(e){ return { entries: {}, goal: null }; }
+}
+function persist(){
+  try{
+    localStorage.setItem(LS_KEY, JSON.stringify(state));
+    localStorage.setItem("wazka_sync_ts", String(Date.now()));
+  }catch(e){
+    /* pełny localStorage / zablokowane dane witryn — pokaż błąd, ale spróbuj
+       jeszcze uratować stan z pamięci pushem do chmury */
+    setSyncBadge("err", "nie zapisano lokalnie");
+    setDataStatus("Nie udało się zapisać w przeglądarce (" + e.name + "). Sprawdź miejsce/ustawienia danych witryn.", false);
+  }
+  scheduleAutoPush();
+}
+
+/* ---------- daty (zawsze lokalne, nigdy UTC) ---------- */
+function keyOf(d){ return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"); }
+function parseKey(k){ const p = k.split("-").map(Number); return new Date(p[0], p[1]-1, p[2]); }
+function addDays(d, n){ const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate()+n); return x; }
+function today(){ const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); }
+function sortedKeys(){ return Object.keys(state.entries).sort(); }
+
+const MONTHS_GEN = ["stycznia","lutego","marca","kwietnia","maja","czerwca","lipca","sierpnia","września","października","listopada","grudnia"];
+const DOW = ["niedziela","poniedziałek","wtorek","środa","czwartek","piątek","sobota"];
+const DOW_SHORT = ["nd","pn","wt","śr","cz","pt","sb"];
+function humanDate(d){ return d.getDate() + " " + MONTHS_GEN[d.getMonth()]; }
+
+/* ---------- formatowanie liczb ---------- */
+function fmt(v, dec){ return v.toLocaleString("pl-PL", { minimumFractionDigits: dec==null?1:dec, maximumFractionDigits: dec==null?1:dec }); }
+function fmtSigned(v, dec){ const r = fmt(Math.abs(v), dec); return (v > 0 ? "+" : v < 0 ? "−" : "±") + r; }
+function parseW(s){
+  const v = parseFloat(String(s).trim().replace(",", "."));
+  if(!isFinite(v) || v < 20 || v > 400) return null;
+  return Math.round(v * 10) / 10;
+}
+/* jedyna brama, którą dane z zewnątrz (import, Gist) wchodzą do stanu */
+function cleanEntries(raw){
+  const out = {};
+  if(raw && typeof raw === "object"){
+    for(const k of Object.keys(raw)){
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(k)) continue;
+      const v = parseW(raw[k]);
+      if(v != null) out[k] = v;
+    }
+  }
+  return out;
+}
+function entriesEqual(a, b){
+  const ka = Object.keys(a);
+  if(ka.length !== Object.keys(b).length) return false;
+  for(const k of ka) if(a[k] !== b[k]) return false;
+  return true;
+}
+
+/* ---------- statystyki ---------- */
+function avgWindow(endKey, days){
+  const end = parseKey(endKey); let sum = 0, n = 0;
+  for(let i = 0; i < days; i++){
+    const v = state.entries[keyOf(addDays(end, -i))];
+    if(v != null){ sum += v; n++; }
+  }
+  return n ? sum / n : null;
+}
+function lastEntryBefore(key){
+  const ks = sortedKeys();
+  for(let i = ks.length - 1; i >= 0; i--) if(ks[i] < key) return { key: ks[i], v: state.entries[ks[i]] };
+  return null;
+}
+function streak(){
+  let d = today();
+  if(state.entries[keyOf(d)] == null) d = addDays(d, -1);
+  let n = 0;
+  while(state.entries[keyOf(d)] != null){ n++; d = addDays(d, -1); }
+  return n;
+}
+/* tempo: regresja liniowa po surowych wpisach z ostatnich 21 dni → kg/tydzień */
+function trendPerWeek(){
+  const t = today(); const pts = [];
+  for(let i = 20; i >= 0; i--){
+    const k = keyOf(addDays(t, -i));
+    if(state.entries[k] != null) pts.push([20 - i, state.entries[k]]);
+  }
+  if(pts.length < 5) return null;
+  if(pts[pts.length-1][0] - pts[0][0] < 7) return null;
+  let sx=0, sy=0, sxx=0, sxy=0; const n = pts.length;
+  for(const p of pts){ sx += p[0]; sy += p[1]; sxx += p[0]*p[0]; sxy += p[0]*p[1]; }
+  const denom = n * sxx - sx * sx;
+  if(!denom) return null;
+  return ((n * sxy - sx * sy) / denom) * 7;
+}
+function plural(n, one, few, many){
+  if(n === 1) return one;
+  const m10 = n % 10, m100 = n % 100;
+  if(m10 >= 2 && m10 <= 4 && !(m100 >= 12 && m100 <= 14)) return few;
+  return many;
+}
+
+/* ================================================================
+   WIDOK: Dziś
+   ================================================================ */
+let viewDate = today();
+let lastTodayKey = keyOf(today());
+let inputDirty = false; /* użytkownik coś wpisał, a jeszcze nie zapisał — nie nadpisuj pola */
+const wInput = document.getElementById("w-input");
+
+function seedValue(){
+  const k = keyOf(viewDate);
+  if(state.entries[k] != null) return state.entries[k];
+  const prev = lastEntryBefore(k); /* podpowiedz ostatni znany pomiar */
+  return prev ? prev.v : null;
+}
+function renderDzis(){
+  const t = today();
+  const isToday = keyOf(viewDate) === keyOf(t);
+  const isYesterday = keyOf(viewDate) === keyOf(addDays(t, -1));
+  document.getElementById("d-label").textContent = isToday ? "dziś" : isYesterday ? "wczoraj" : DOW[viewDate.getDay()];
+  document.getElementById("d-sub").textContent = DOW_SHORT[viewDate.getDay()] + ", " + humanDate(viewDate);
+  document.getElementById("d-next").disabled = isToday;
+
+  const k = keyOf(viewDate);
+  const saved = state.entries[k] != null;
+  if(!inputDirty){
+    if(saved){
+      wInput.value = fmt(state.entries[k]);
+      wInput.placeholder = "0,0";
+    }else{
+      /* dzień bez wpisu: ostatni pomiar tylko jako wyblakła podpowiedź,
+         żeby nie wyglądał jak zapisany */
+      wInput.value = "";
+      const prev = lastEntryBefore(k);
+      wInput.placeholder = prev ? fmt(prev.v) : "0,0";
+    }
+  }
+  const btn = document.getElementById("save-btn");
+  btn.textContent = saved ? "Zapisano ✓ — popraw" : (isToday ? "Zapisz wagę" : "Zapisz za ten dzień");
+  btn.classList.toggle("saved", saved);
+  if(saved) showAfterCard(k, state.entries[k], false); else hideAfterCard();
+
+  renderStreak();
+  renderSpark();
+}
+function renderStreak(){
+  const n = streak();
+  const chip = document.getElementById("streak-chip");
+  if(n >= 2){
+    chip.textContent = "seria: " + n + " " + plural(n, "dzień", "dni", "dni");
+    chip.classList.remove("muted");
+  }else{
+    chip.textContent = "ważymy się rano";
+    chip.classList.add("muted");
+  }
+}
+function stepBy(d){
+  let v = parseW(wInput.value);
+  if(v == null) v = seedValue();
+  if(v == null){ shakeInput(); return; }
+  v = Math.round((v + d) * 10) / 10;
+  if(v < 20 || v > 400) return;
+  wInput.value = fmt(v);
+}
+function shakeInput(){
+  const w = document.getElementById("bignum-wrap");
+  w.classList.remove("shake"); void w.offsetWidth; w.classList.add("shake");
+}
+function saveWeight(){
+  checkDayRollover(); /* gdyby apka przeleżała w tle północ — zapis ma trafić we właściwy dzień */
+  const v = parseW(wInput.value);
+  if(v == null){ shakeInput(); wInput.focus(); return; }
+  const k = keyOf(viewDate);
+  state.entries[k] = v;
+  inputDirty = false;
+  persist();
+  renderDzis();
+  showAfterCard(k, v, true);
+  if(navigator.vibrate) navigator.vibrate(12);
+}
+function showAfterCard(k, v, fresh){
+  const card = document.getElementById("after-card");
+  const prev = lastEntryBefore(k);
+  const avgPrev = avgWindow(keyOf(addDays(parseKey(k), -1)), 7);
+  const rows = [];
+  if(prev){
+    const d1 = v - prev.v;
+    const prevD = parseKey(prev.key);
+    const dayGap = Math.round((parseKey(k) - prevD) / 86400000);
+    /* „wczoraj" tylko gdy oglądamy dzisiejszy dzień — przy wpisie wstecznym pełna data */
+    const lbl = (dayGap === 1 && k === keyOf(today())) ? "vs wczoraj" : "vs " + DOW_SHORT[prevD.getDay()] + ", " + humanDate(prevD);
+    rows.push(deltaRow(d1, lbl));
+  }
+  if(avgPrev != null) rows.push(deltaRow(v - avgPrev, "vs średnia 7 dni"));
+  card.innerHTML =
+    '<div class="ac-head"><span class="ok">✓</span> ' + (fresh ? "Zapisane: " : "Ten dzień: ") + "<b>" + fmt(v) + " kg</b></div>" +
+    (rows.length ? '<div class="ac-rows">' + rows.join("") + "</div>" : "");
+  card.classList.remove("hidden");
+}
+function deltaRow(d, label){
+  /* najpierw zaokrąglij do rozdzielczości wyświetlania, potem koloruj —
+     inaczej trafia się kolorowe „+0,0" */
+  const dr = Math.round(d * 10) / 10;
+  const cls = dr < 0 ? "down" : dr > 0 ? "up" : "";
+  return '<div><b class="' + cls + '">' + fmtSigned(dr) + " kg</b> " + label + "</div>";
+}
+function hideAfterCard(){ document.getElementById("after-card").classList.add("hidden"); }
+
+function renderSpark(){
+  const svg = document.getElementById("spark");
+  const wrap = document.getElementById("spark-wrap");
+  const t = today(); const pts = [];
+  for(let i = 13; i >= 0; i--){
+    const v = state.entries[keyOf(addDays(t, -i))];
+    if(v != null) pts.push([13 - i, v]);
+  }
+  if(pts.length < 2){ wrap.classList.add("hidden"); return; }
+  wrap.classList.remove("hidden");
+  const W = 320, H = 46, P = 4;
+  let lo = Infinity, hi = -Infinity;
+  for(const p of pts){ lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); }
+  if(hi - lo < 0.6){ const m = (hi + lo) / 2; lo = m - 0.3; hi = m + 0.3; }
+  const x = i => P + i * (W - 2*P) / 13;
+  const y = v => H - P - (v - lo) * (H - 2*P) / (hi - lo);
+  let dPath = "";
+  pts.forEach((p, i) => { dPath += (i ? " L" : "M") + x(p[0]).toFixed(1) + " " + y(p[1]).toFixed(1); });
+  const last = pts[pts.length - 1];
+  svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+  svg.innerHTML =
+    '<path d="' + dPath + '" fill="none" stroke="#3F6B4F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".75"/>' +
+    '<circle cx="' + x(last[0]).toFixed(1) + '" cy="' + y(last[1]).toFixed(1) + '" r="3.4" fill="#CE6A45"/>';
+}
+
+/* ================================================================
+   WIDOK: Trendy
+   ================================================================ */
+let rangeDays = 28;
+
+function renderTrendy(){
+  const ks = sortedKeys();
+  const tKey = keyOf(today());
+  const avg7 = avgWindow(tKey, 7);
+  document.getElementById("t-avg").innerHTML = avg7 != null ? fmt(avg7) + " <small>kg</small>" : "—";
+
+  const tempo = trendPerWeek();
+  const elTempo = document.getElementById("t-tempo");
+  if(tempo != null){
+    const tr = Math.round(tempo * 10) / 10;
+    elTempo.textContent = fmtSigned(tr) + " kg/tydz.";
+    elTempo.className = "v " + (tr < 0 ? "down" : tr > 0 ? "up" : "");
+  }else{ elTempo.textContent = "—"; elTempo.className = "v"; }
+
+  const elTotal = document.getElementById("t-total");
+  if(ks.length >= 2){
+    const d = Math.round((state.entries[ks[ks.length-1]] - state.entries[ks[0]]) * 10) / 10;
+    elTotal.textContent = fmtSigned(d) + " kg";
+    elTotal.className = "v " + (d < 0 ? "down" : d > 0 ? "up" : "");
+  }else{ elTotal.textContent = "—"; elTotal.className = "v"; }
+
+  const elGoal = document.getElementById("t-goal");
+  if(state.goal != null && ks.length){
+    const d = state.entries[ks[ks.length-1]] - state.goal;
+    elGoal.textContent = d <= 0 ? "osiągnięty 🎉" : "jeszcze " + fmt(d) + " kg";
+    elGoal.className = "v";
+  }else{ elGoal.textContent = "—"; elGoal.className = "v"; }
+
+  renderChart();
+  renderWeeks();
+}
+
+function niceStep(raw){
+  const cands = [0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10];
+  for(const c of cands) if(c >= raw) return c;
+  return 20;
+}
+
+function renderChart(){
+  const box = document.getElementById("chart-box");
+  const legend = document.getElementById("chart-legend");
+  const ks = sortedKeys();
+  if(ks.length < 2){
+    box.innerHTML = '<div class="empty"><div class="e-mark">jeszcze chwila…</div>Zapisuj wagę codziennie — po kilku dniach narysuje się tu trend.</div>';
+    legend.classList.add("hidden");
+    return;
+  }
+  legend.classList.remove("hidden");
+
+  const t = today();
+  let from = rangeDays === 0 ? parseKey(ks[0]) : addDays(t, -(rangeDays - 1));
+  const firstD = parseKey(ks[0]);
+  if(firstD > from) from = firstD;
+
+  const days = [];
+  for(let d = from; d <= t; d = addDays(d, 1)) days.push(keyOf(d));
+  const raw = days.map(k => state.entries[k] != null ? state.entries[k] : null);
+  const avg = days.map(k => avgWindow(k, 7));
+
+  const vals = raw.filter(v => v != null).concat(avg.filter(v => v != null));
+  if(vals.length < 2){
+    box.innerHTML = '<div class="empty"><div class="e-mark">pusto w tym zakresie</div>Wybierz szerszy zakres albo dodaj wpisy.</div>';
+    legend.classList.add("hidden");
+    return;
+  }
+  let dMin = Math.min.apply(null, vals), dMax = Math.max.apply(null, vals);
+  let goalShown = false;
+  if(state.goal != null && state.goal > dMin - 5 && state.goal < dMax + 5){
+    dMin = Math.min(dMin, state.goal); dMax = Math.max(dMax, state.goal); goalShown = true;
+  }
+  if(dMax - dMin < 1){ const m = (dMax + dMin) / 2; dMin = m - 0.5; dMax = m + 0.5; }
+  const pad = (dMax - dMin) * 0.12;
+  const lo = dMin - pad, hi = dMax + pad;
+
+  const W = 360, H = 235, L = 35, R = 8, T = 10, B = 24;
+  const n = days.length;
+  const x = i => n === 1 ? (L + (W-L-R)/2) : L + i * (W - L - R) / (n - 1);
+  const y = v => T + (hi - v) * (H - T - B) / (hi - lo);
+
+  let g = "";
+  /* siatka pozioma */
+  const step = niceStep((hi - lo) / 3.2);
+  const g0 = Math.ceil(lo / step) * step;
+  for(let gv = g0; gv <= hi + 1e-9; gv += step){
+    const yy = y(gv).toFixed(1);
+    g += '<line x1="' + L + '" y1="' + yy + '" x2="' + (W-R) + '" y2="' + yy + '" stroke="rgba(33,48,39,.09)" stroke-width="1"/>';
+    g += '<text x="' + (L - 6) + '" y="' + (Number(yy) + 3.5) + '" text-anchor="end" font-size="10" fill="#717D73">' + fmt(gv, step < 1 ? 1 : 0) + "</text>";
+  }
+  /* etykiety X (~4) */
+  const ticks = Math.min(4, n);
+  for(let i = 0; i < ticks; i++){
+    const idx = Math.round(i * (n - 1) / Math.max(1, ticks - 1));
+    const d = parseKey(days[idx]);
+    const anchor = idx === 0 ? "start" : idx === n - 1 ? "end" : "middle";
+    g += '<text x="' + x(idx).toFixed(1) + '" y="' + (H - 7) + '" text-anchor="' + anchor + '" font-size="10" fill="#717D73">' + d.getDate() + " " + MONTHS_GEN[d.getMonth()].slice(0,3) + "</text>";
+  }
+  /* cel */
+  if(goalShown){
+    const yy = y(state.goal).toFixed(1);
+    g += '<line x1="' + L + '" y1="' + yy + '" x2="' + (W-R) + '" y2="' + yy + '" stroke="#CE6A45" stroke-width="1.6" stroke-dasharray="5 5" opacity=".8"/>';
+    g += '<text x="' + (W-R) + '" y="' + (Number(yy) - 5) + '" text-anchor="end" font-size="10.5" font-weight="600" fill="#A8502F">cel ' + fmt(state.goal) + "</text>";
+  }else if(state.goal != null){
+    /* cel poza zakresem danych — znacznik przy krawędzi zamiast linii */
+    const below = state.goal < dMin;
+    const yy = below ? H - B - 6 : T + 11;
+    g += '<text x="' + (W-R) + '" y="' + yy + '" text-anchor="end" font-size="10.5" font-weight="600" fill="#A8502F">cel ' + fmt(state.goal) + (below ? " ↓" : " ↑") + "</text>";
+  }
+  /* pomiary dzienne */
+  raw.forEach((v, i) => {
+    if(v == null) return;
+    g += '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(v).toFixed(1) + '" r="2.7" fill="#213027" opacity=".26"/>';
+  });
+  /* średnia 7-dniowa, z przerwami gdy brak danych */
+  let path = "", started = false;
+  avg.forEach((v, i) => {
+    if(v == null){ started = false; return; }
+    path += (started ? " L" : " M") + x(i).toFixed(1) + " " + y(v).toFixed(1);
+    started = true;
+  });
+  if(path) g += '<path id="avg-path" d="' + path.trim() + '" fill="none" stroke="#3F6B4F" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>';
+  /* ostatni punkt średniej */
+  for(let i = avg.length - 1; i >= 0; i--){
+    if(avg[i] != null){
+      g += '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(avg[i]).toFixed(1) + '" r="4" fill="#3F6B4F"/>';
+      break;
+    }
+  }
+
+  box.innerHTML = '<svg id="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Wykres wagi">' + g + "</svg>";
+
+  /* animacja rysowania linii */
+  const p = document.getElementById("avg-path");
+  if(p){
+    const len = p.getTotalLength();
+    p.style.strokeDasharray = len;
+    p.style.strokeDashoffset = len;
+    p.getBoundingClientRect();
+    p.style.transition = "stroke-dashoffset .9s cubic-bezier(.4,0,.2,1)";
+    p.style.strokeDashoffset = "0";
+  }
+}
+
+function mondayOf(d){ const x = addDays(d, 0); const wd = (x.getDay() + 6) % 7; return addDays(x, -wd); }
+function renderWeeks(){
+  const el = document.getElementById("weeks");
+  const groups = {}; /* keyOf(poniedziałek) -> [wagi] */
+  for(const k of sortedKeys()){
+    const mk = keyOf(mondayOf(parseKey(k)));
+    (groups[mk] = groups[mk] || []).push(state.entries[k]);
+  }
+  const mks = Object.keys(groups).sort().reverse();
+  if(!mks.length){
+    el.innerHTML = '<div class="empty">Brak danych — wszystko przed Tobą.</div>';
+    return;
+  }
+  let html = "";
+  mks.slice(0, 10).forEach(mk => {
+    const arr = groups[mk];
+    const avgV = arr.reduce((a, b) => a + b, 0) / arr.length;
+    const mon = parseKey(mk), sun = addDays(mon, 6);
+    const lbl = mon.getDate() + (mon.getMonth() === sun.getMonth() ? "" : " " + MONTHS_GEN[mon.getMonth()].slice(0,3)) + "–" + sun.getDate() + " " + MONTHS_GEN[sun.getMonth()].slice(0,3);
+    /* delta vs poprzedni tydzień (jeśli jest) */
+    const prevMk = keyOf(addDays(mon, -7));
+    let deltaHtml = '<span class="delta flat">·</span>';
+    if(groups[prevMk]){
+      const pAvg = groups[prevMk].reduce((a, b) => a + b, 0) / groups[prevMk].length;
+      const d = Math.round((avgV - pAvg) * 10) / 10;
+      const cls = d < 0 ? "down" : d > 0 ? "up" : "flat";
+      deltaHtml = '<span class="delta ' + cls + '">' + fmtSigned(d) + "</span>";
+    }
+    html += '<div class="weekrow"><span class="wk">' + lbl + '</span><span style="display:flex;gap:10px;align-items:baseline"><span class="wv">' + fmt(avgV) + " kg</span>" + deltaHtml + "</span></div>";
+  });
+  el.innerHTML = html;
+}
+
+/* ================================================================
+   WIDOK: Więcej
+   ================================================================ */
+function renderWiecej(){
+  document.getElementById("goal-input").value = state.goal != null ? fmt(state.goal) : "";
+  renderLog();
+}
+function renderLog(){
+  const el = document.getElementById("log");
+  const ks = sortedKeys().reverse().slice(0, 30);
+  if(!ks.length){ el.innerHTML = '<div class="empty" style="padding:14px">Jeszcze nic tu nie ma.</div>'; return; }
+  el.innerHTML = ks.map(k => {
+    const d = parseKey(k);
+    return '<div class="logrow"><span class="ld">' + DOW_SHORT[d.getDay()] + ", " + humanDate(d) + " " + d.getFullYear() +
+      '</span><span style="display:flex;align-items:center;gap:4px"><span class="lv">' + fmt(state.entries[k]) +
+      ' kg</span><button class="logdel" data-k="' + k + '" aria-label="Usuń wpis z ' + humanDate(d) + '">×</button></span></div>';
+  }).join("");
+  el.querySelectorAll(".logdel").forEach(b => b.addEventListener("click", () => {
+    const k = b.getAttribute("data-k");
+    const d = parseKey(k);
+    if(confirm("Usunąć wpis z " + humanDate(d) + " (" + fmt(state.entries[k]) + " kg)?")){
+      delete state.entries[k];
+      persist(); renderAll();
+    }
+  }));
+}
+function saveGoal(){
+  const raw = document.getElementById("goal-input").value.trim();
+  const st = document.getElementById("goal-status");
+  if(!raw){ st.textContent = "Wpisz wagę docelową albo użyj „Usuń cel”."; st.className = "status"; return; }
+  const v = parseW(raw);
+  if(v == null){ st.textContent = "To nie wygląda na wagę (20–400 kg)."; st.className = "status bad-text"; return; }
+  state.goal = v; persist();
+  st.textContent = "Cel zapisany: " + fmt(v) + " kg ✓"; st.className = "status ok-text";
+  renderTrendy();
+}
+function clearGoal(){
+  state.goal = null; persist();
+  document.getElementById("goal-input").value = "";
+  const st = document.getElementById("goal-status");
+  st.textContent = "Cel usunięty."; st.className = "status";
+  renderTrendy();
+}
+
+/* ---------- eksport / import ---------- */
+function download(name, mime, content){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([content], { type: mime }));
+  a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 400);
+}
+function exportJSON(){
+  download("wazka-dane.json", "application/json",
+    JSON.stringify({ app: "wazka", exported_at: new Date().toISOString(), goal: state.goal, entries: state.entries }, null, 2));
+  setDataStatus("Wyeksportowano JSON ✓", true);
+}
+function exportCSV(){
+  let csv = "data;waga_kg\n";
+  for(const k of sortedKeys()) csv += k + ";" + String(state.entries[k]).replace(".", ",") + "\n";
+  download("wazka-dane.csv", "text/csv;charset=utf-8", "﻿" + csv);
+  setDataStatus("Wyeksportowano CSV ✓", true);
+}
+function importJSON(file){
+  const r = new FileReader();
+  r.onload = () => {
+    try{
+      const j = JSON.parse(r.result);
+      if(!j || typeof j.entries !== "object") throw new Error("brak pola entries");
+      const clean = cleanEntries(j.entries);
+      const cnt = Object.keys(clean).length;
+      if(!cnt) throw new Error("0 poprawnych wpisów");
+      if(!confirm("Zastąpić obecne dane? Plik zawiera " + cnt + " " + plural(cnt, "wpis", "wpisy", "wpisów") + ".")) return;
+      state.entries = clean;
+      const g = parseW(j.goal);
+      if(g != null) state.goal = g;
+      persist(); renderAll();
+      setDataStatus("Zaimportowano " + cnt + " " + plural(cnt, "wpis", "wpisy", "wpisów") + " ✓", true);
+    }catch(e){ setDataStatus("Nie udało się: " + e.message, false); }
+  };
+  r.readAsText(file);
+}
+function setDataStatus(msg, ok){
+  const el = document.getElementById("data-status");
+  el.textContent = msg; el.className = "status " + (ok ? "ok-text" : "bad-text");
+}
+
+/* ================================================================
+   Synchronizacja: prywatny GitHub Gist
+   (wzorzec sprawdzony w praktyce: token+gist id w localStorage,
+    LWW po znaczniku czasu, auto-push po zapisie, auto-pull na starcie)
+   ================================================================ */
+const SYNC_FILE = "wazka-dane.json";
+const GH_HEADERS = t => ({ Authorization: "Bearer " + t, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" });
+function syncCfg(){
+  return {
+    token: (localStorage.getItem("wazka_sync_token") || "").trim(),
+    gist:  (localStorage.getItem("wazka_sync_gist") || "").trim(),
+    auto:  localStorage.getItem("wazka_sync_auto") === "1"
+  };
+}
+function setSyncStatus(msg, cls){
+  const e = document.getElementById("sync-status");
+  e.textContent = msg; e.className = "status " + (cls || "");
+}
+function hhmm(ms){ return new Date(ms).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" }); }
+let badgeTimer = null;
+function setSyncBadge(kind, text){
+  const b = document.getElementById("sync-badge");
+  clearTimeout(badgeTimer);
+  if(!kind){ b.className = "sync-badge"; return; }
+  b.className = "sync-badge show" + (kind === "err" ? " err" : "");
+  if(kind === "syncing") b.innerHTML = '<span class="spin"></span>' + (text || "zapisywanie…");
+  else if(kind === "ok"){ b.textContent = "✓ " + (text || "zapisano"); badgeTimer = setTimeout(() => setSyncBadge(null), 2200); }
+  else if(kind === "err"){ b.textContent = "⚠ " + (text || "błąd synchronizacji"); badgeTimer = setTimeout(() => setSyncBadge(null), 4000); }
+}
+function loadSyncForm(){
+  const c = syncCfg();
+  document.getElementById("sync-token").value = c.token;
+  document.getElementById("sync-gist").value = c.gist;
+  document.getElementById("sync-auto").checked = c.auto;
+  if(c.token) setSyncStatus(c.gist ? "Skonfigurowane." : "Token jest — Gist utworzy się przy pierwszym wysłaniu.");
+}
+function saveSyncCfg(){
+  localStorage.setItem("wazka_sync_token", document.getElementById("sync-token").value.trim());
+  localStorage.setItem("wazka_sync_gist", document.getElementById("sync-gist").value.trim());
+  localStorage.setItem("wazka_sync_auto", document.getElementById("sync-auto").checked ? "1" : "0");
+  setSyncStatus("Ustawienia zapisane ✓", "ok-text");
+}
+let autoPushTimer = null;
+function scheduleAutoPush(){
+  const c = syncCfg();
+  if(!c.auto || !c.token) return;
+  setSyncBadge("syncing");
+  clearTimeout(autoPushTimer);
+  autoPushTimer = setTimeout(() => { autoPushTimer = null; gistPush(true); }, 1500);
+}
+/* zaplanowany push dopchnij od razu, zanim system uśpi/zamknie kartę */
+function flushAutoPush(){
+  if(autoPushTimer){ clearTimeout(autoPushTimer); autoPushTimer = null; gistPush(true); }
+}
+async function gistPush(silent){
+  const c = syncCfg();
+  if(!c.token){ setSyncStatus("Najpierw podaj token (i zapisz ustawienia).", "bad-text"); return; }
+  const ts = Date.now();
+  const payload = JSON.stringify({ ts, data: state });
+  const body = JSON.stringify({ description: "Ważka — dziennik wagi (dane)", public: false, files: { [SYNC_FILE]: { content: payload } } });
+  try{
+    setSyncBadge("syncing", "wysyłanie…"); if(!silent) setSyncStatus("Wysyłanie…");
+    const url = c.gist ? "https://api.github.com/gists/" + c.gist : "https://api.github.com/gists";
+    /* keepalive: żądanie przeżyje schowanie/zamknięcie karty */
+    const res = await fetch(url, { method: c.gist ? "PATCH" : "POST", headers: GH_HEADERS(c.token), body, keepalive: true });
+    if(!res.ok) throw new Error("HTTP " + res.status + (res.status === 401 ? " (zły token)" : res.status === 404 ? " (zły Gist ID lub token bez zakresu gist)" : ""));
+    const j = await res.json();
+    if(!c.gist && j.id){
+      localStorage.setItem("wazka_sync_gist", j.id);
+      const gi = document.getElementById("sync-gist"); if(gi) gi.value = j.id;
+    }
+    /* zrównaj znacznik lokalny z wysłanym — inaczej następny cichy pull
+       „wczyta" własne dane i niepotrzebnie przerenderuje apkę */
+    const localTs = Number(localStorage.getItem("wazka_sync_ts") || 0);
+    localStorage.setItem("wazka_sync_ts", String(Math.max(ts, localTs)));
+    const t = Date.now(); localStorage.setItem("wazka_sync_done", String(t));
+    setSyncBadge("ok", hhmm(t)); setSyncStatus("Zapisano w chmurze ✓ " + hhmm(t), "ok-text");
+  }catch(e){
+    setSyncBadge("err"); setSyncStatus("Błąd zapisu: " + e.message, "bad-text");
+  }
+}
+async function gistPull(silent){
+  const c = syncCfg();
+  if(!c.token || !c.gist){ if(!silent) setSyncStatus("Podaj token i Gist ID (albo najpierw „Wyślij”).", "bad-text"); return; }
+  try{
+    setSyncBadge("syncing", "wczytywanie…"); if(!silent) setSyncStatus("Pobieranie…");
+    const res = await fetch("https://api.github.com/gists/" + c.gist, { headers: GH_HEADERS(c.token) });
+    if(!res.ok) throw new Error("HTTP " + res.status);
+    const j = await res.json();
+    const f = j.files && j.files[SYNC_FILE];
+    if(!f){ setSyncBadge("err"); if(!silent) setSyncStatus("Ten Gist nie zawiera pliku Ważki.", "bad-text"); return; }
+    const parsed = JSON.parse(f.content);
+    const remoteTs = parsed.ts || 0, localTs = Number(localStorage.getItem("wazka_sync_ts") || 0);
+    const t = Date.now(); localStorage.setItem("wazka_sync_done", String(t));
+    if(silent && remoteTs <= localTs){ setSyncBadge("ok", hhmm(t)); return; }
+    /* dane z chmury przechodzą przez tę samą bramę co import — nigdy surowe do stanu */
+    const remoteEntries = cleanEntries(parsed.data && parsed.data.entries);
+    const remoteGoal = parsed.data ? parseW(parsed.data.goal) : null;
+    /* scalanie per dzień: suma dni z obu stron, konflikt tego samego dnia
+       wygrywa nowsza strona — pełne nadpisanie gubiłoby wpisy zrobione
+       offline na drugim urządzeniu */
+    const localNewer = localTs > remoteTs;
+    const merged = localNewer
+      ? Object.assign({}, remoteEntries, state.entries)
+      : Object.assign({}, state.entries, remoteEntries);
+    const mergedGoal = localNewer ? state.goal : remoteGoal;
+    const changedVsRemote = !entriesEqual(merged, remoteEntries) || mergedGoal !== remoteGoal;
+    state = { entries: merged, goal: mergedGoal };
+    try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }catch(err){}
+    localStorage.setItem("wazka_sync_ts", String(Math.max(remoteTs, localTs)));
+    renderAll();
+    setSyncBadge("ok", hhmm(t)); setSyncStatus("Wczytano z chmury ✓ " + hhmm(t), "ok-text");
+    if(changedVsRemote) scheduleAutoPush(); /* dopchnij sumę z powrotem do chmury */
+  }catch(e){
+    setSyncBadge("err"); if(!silent) setSyncStatus("Błąd odczytu: " + e.message, "bad-text");
+  }
+}
+
+/* ================================================================
+   nawigacja + zdarzenia
+   ================================================================ */
+function showView(name){
+  document.querySelectorAll(".view").forEach(v => v.classList.add("hidden"));
+  document.getElementById("view-" + name).classList.remove("hidden");
+  document.querySelectorAll(".tab").forEach(t => {
+    const on = t.getAttribute("data-view") === name;
+    t.classList.toggle("on", on);
+    t.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+  if(name === "trendy") renderTrendy();
+  if(name === "wiecej") renderWiecej();
+  window.scrollTo({ top: 0 });
+}
+function renderAll(){ renderDzis(); renderTrendy(); renderWiecej(); }
+
+/* przejście przez północ: oprzyj się na zapamiętanym „dzisiaj" z ostatniego
+   renderu, nie na heurystyce — celowe oglądanie wczoraj nie może wybijać
+   użytkownika, a karta wisząca w tle przez noc musi przeskoczyć na nowy dzień */
+function checkDayRollover(){
+  const nowKey = keyOf(today());
+  if(nowKey === lastTodayKey) return false;
+  if(keyOf(viewDate) === lastTodayKey || keyOf(viewDate) > nowKey) viewDate = today();
+  lastTodayKey = nowKey;
+  inputDirty = false;
+  renderDzis();
+  if(!document.getElementById("view-trendy").classList.contains("hidden")) renderTrendy();
+  return true;
+}
+setInterval(checkDayRollover, 60000); /* desktop: karta widoczna przez północ */
+
+document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => showView(t.getAttribute("data-view"))));
+document.getElementById("d-prev").addEventListener("click", () => { viewDate = addDays(viewDate, -1); inputDirty = false; renderDzis(); });
+document.getElementById("d-next").addEventListener("click", () => { viewDate = addDays(viewDate, 1); inputDirty = false; renderDzis(); });
+document.getElementById("step-minus").addEventListener("click", () => stepBy(-0.1));
+document.getElementById("step-plus").addEventListener("click", () => stepBy(0.1));
+document.getElementById("save-btn").addEventListener("click", saveWeight);
+wInput.addEventListener("focus", () => {
+  wInput.select();
+  /* mobilna klawiatura potrafi zasłonić CTA — dosuń go do widoku */
+  setTimeout(() => document.getElementById("save-btn").scrollIntoView({ block: "nearest", behavior: "smooth" }), 350);
+});
+wInput.addEventListener("keydown", e => { if(e.key === "Enter"){ wInput.blur(); saveWeight(); } });
+wInput.addEventListener("input", () => {
+  wInput.value = wInput.value.replace(/[^0-9.,]/g, "");
+  inputDirty = wInput.value !== "";
+});
+
+document.getElementById("ranges").querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+  rangeDays = Number(b.getAttribute("data-r"));
+  document.getElementById("ranges").querySelectorAll("button").forEach(x => {
+    x.classList.toggle("on", x === b);
+    x.setAttribute("aria-pressed", x === b ? "true" : "false");
+  });
+  renderChart();
+}));
+
+document.getElementById("goal-save").addEventListener("click", saveGoal);
+document.getElementById("goal-clear").addEventListener("click", clearGoal);
+document.getElementById("sync-save").addEventListener("click", saveSyncCfg);
+document.getElementById("sync-push").addEventListener("click", () => gistPush(false));
+document.getElementById("sync-pull").addEventListener("click", () => gistPull(false));
+document.getElementById("exp-json").addEventListener("click", exportJSON);
+document.getElementById("exp-csv").addEventListener("click", exportCSV);
+document.getElementById("imp-json").addEventListener("click", () => document.getElementById("imp-file").click());
+document.getElementById("imp-file").addEventListener("change", e => { if(e.target.files[0]) importJSON(e.target.files[0]); e.target.value = ""; });
+
+/* schowanie/powrót aplikacji (PWA wisi w tle) */
+document.addEventListener("visibilitychange", () => {
+  if(document.visibilityState === "hidden"){
+    flushAutoPush(); /* nie zostawiaj wpisu w niedopchniętym debounce */
+    return;
+  }
+  checkDayRollover(); /* renderuje tylko, gdy faktycznie minęła północ */
+  const c = syncCfg();
+  if(c.auto && c.token && c.gist) gistPull(true);
+});
+
+/* ---------- start ---------- */
+loadSyncForm();
+renderAll();
+(function(){
+  const c = syncCfg();
+  if(c.auto && c.token && c.gist) gistPull(true);
+})();
+
+/* ---------- service worker (offline) ---------- */
+if("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")){
+  window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
+}
+</script>
+</body>
+</html>
